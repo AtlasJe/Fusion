@@ -56,6 +56,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
       - name: Download APK artifact
         uses: actions/download-artifact@v4
         with:
@@ -65,4 +68,4 @@ jobs:
       - name: Publish APK to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/app-debug.apk --title "Fusion $GITHUB_REF_NAME" --notes "Installable debug APK from the Fusion Android build."
+        run: gh release create "$GITHUB_REF_NAME" dist/app-debug.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Fusion $GITHUB_REF_NAME" --notes "Installable debug-signed APK from GitHub Actions; arm64-v8a only (Android 8.0+)."
