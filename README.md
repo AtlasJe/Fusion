@@ -14,26 +14,26 @@ Fusion is an open-source Android app for local text, coding, and image-understan
 
 | Tier | Model | Approximate download | Notes |
 |---|---|---:|---|
-| Low | Qwen3 1.7B Instruct, Q4_K_M | 1.1 GB | Faster, compact chat and light coding. |
-| Medium | Qwen3 4B Instruct, Q4_K_M | 2.5 GB | Recommended balance for a tablet. |
-| High | Qwen3 8B Instruct, Q4_K_M | 5.0 GB | Heavy; may run out of memory on an 8 GB device. Uses a shorter context. |
-| Vision | Qwen3-VL 2B Instruct, Q4_K_M + Q8 projector | 1.6 GB | Offline image questions and OCR. Both files are required. |
+| Low | [Qwen3 1.7B Instruct, Q4_K_M](https://huggingface.co/unsloth/Qwen3-1.7B-GGUF) | 1.1 GB | Faster, compact chat and light coding. |
+| Medium | [Qwen3 4B Instruct, Q4_K_M](https://huggingface.co/Qwen/Qwen3-4B-GGUF) | 2.5 GB | Recommended balance for a tablet. |
+| High | [Qwen3 8B Instruct, Q4_K_M](https://huggingface.co/Qwen/Qwen3-8B-GGUF) | 5.0 GB | Heavy; may run out of memory on an 8 GB device. Uses a shorter context. |
+| Vision | [Qwen3-VL 2B Instruct, Q4_K_M + Q8 projector](https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF) | 1.6 GB | Offline image questions and OCR. Both files are required. |
 
 The model files are **not bundled in the APK**. Download size is not the same as runtime RAM use: models also need memory for context and buffers. Qwen model weights are provided under Apache-2.0 in the cited model repositories. Fusion downloads public Qwen files from Hugging Face at the user's request; see the model cards linked in the app for the latest notices.
 
 ### Gemma and other models
 
-Fusion can import a local `.gguf` text model. For Gemma, first review and accept Google's Gemma Terms and any Hugging Face access conditions yourself. Fusion does not bypass gated access or automatically download Gemma files. Imported models stay inside Fusion's private app storage and are intended for text/code unless you use the built-in paired vision catalog.
+Fusion can import a local `.gguf` text model. For Gemma, first review and accept [Google's Gemma Terms](https://ai.google.dev/gemma/terms) and any Hugging Face access conditions yourself. See the [Gemma 3 4B model card](https://huggingface.co/google/gemma-3-4b-it). Fusion does not bypass gated access or automatically download Gemma files. Imported models stay inside Fusion's private app storage and are intended for text/code unless you use the built-in paired vision catalog.
 
 ## Build
 
-Requirements: JDK 21, Android SDK platform/build tools 36, and internet access for Gradle dependencies.
+Requirements: JDK 21, Android SDK Platform 37.0 and Build Tools 37.0.0 from SDK channel 3, and internet access for Gradle dependencies. `compileSdk = 37` is needed by Compose 1.12; Fusion keeps `targetSdk = 36` for Android 16 compatibility. The installable APK is built for `arm64-v8a` to reduce its size. See [the source notes](docs/SOURCES.md) for Google's SDK guidance.
 
 ```bash
 ./gradlew assembleDebug
 ```
 
-The installable debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`. A GitHub Actions workflow in `.github/workflows/android.yml` runs the same build and uploads the APK as a workflow artifact. The project is not published to a GitHub account by this workspace.
+Source code: [AtlasJe/Fusion](https://github.com/AtlasJe/Fusion). GitHub Actions builds the installable debug APK and uploads it as a workflow artifact; version tags (`v*`) also publish a [GitHub Release](https://github.com/AtlasJe/Fusion/releases/latest) with the APK. A local build is generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Install on a tablet
 

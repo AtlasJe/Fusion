@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -176,7 +177,7 @@ private fun FusionApp(viewModel: FusionViewModel) {
                     ui = ui,
                     prompt = imagePrompt,
                     onPrompt = { imagePrompt = it },
-                    onChooseImage = { imagePicker.launch(ActivityResultContracts.PickVisualMedia.ImageOnly) },
+                    onChooseImage = { imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     onRemoveImage = viewModel::removeImage,
                     onAnalyze = { viewModel.sendMessage(imagePrompt) },
                     onStop = viewModel::stopGeneration,

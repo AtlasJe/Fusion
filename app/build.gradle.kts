@@ -5,12 +5,15 @@ plugins {
 
 android {
     namespace = "com.atlas.fusion"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.atlas.fusion"
         minSdk = 26
         targetSdk = 36
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

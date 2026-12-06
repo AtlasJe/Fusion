@@ -30,13 +30,13 @@ jobs:
         run: yes | sdkmanager --licenses || true
 
       - name: Install Android platform and build tools
-        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
+        run: sdkmanager --channel=3 'platforms;android-37.0' 'build-tools;37.0.0' 'platform-tools'
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build installable debug APK
-        run: ./gradlew --no-daemon assembleDebug
+        run: ./gradlew --no-daemon assembleDebug testDebugUnitTest
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
