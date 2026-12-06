@@ -1,0 +1,11 @@
+Fusion
+
+Fusion source code is licensed under Apache-2.0; see LICENSE.
+
+Third-party components:
+- Llamatik (`com.llamatik:core`), MIT License: https://github.com/ferranpons/Llamatik
+- llama.cpp, MIT License: https://github.com/ggml-org/llama.cpp
+- Jsoup, MIT License: https://jsoup.org/license
+- AndroidX and Jetpack Compose libraries, Apache-2.0: https://www.apache.org/licenses/LICENSE-2.0
+
+Model weights are not included in Fusion's APK. They are downloaded separately from each model repository after the user chooses to do so. Qwen/Qwen3 models identify Apache-2.0 licensing on their official Hugging Face model cards. Gemma models are not included in the starter catalog downloads and remain subject to Google's Gemma Terms of Use and any repository access requirements: https://ai.google.dev/gemma/terms
