@@ -1,6 +1,8 @@
 package com.atlas.fusion
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 
@@ -80,7 +82,57 @@ object ModelCatalog {
         ),
     )
 
-    fun list(context: Context): List<ModelSpec> = builtIn + imported(context)
+    private const val PREFS = "fusion-local"
+    private const val REMOTE_MODELS = "remote-models-v1"
+
+    fun list(context: Context): List<ModelSpec> = builtIn + remote(context) + imported(context)
+
+    fun remote(context: Context): List<ModelSpec> = try {
+        val data = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(REMOTE_MODELS, "[]") ?: "[]"
+        val array = JSONArray(data)
+        (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            ModelSpec(
+                id = item.optString("id"),
+                name = item.optString("name"),
+                tier = item.optString("tier", "HUGGING FACE · GGUF"),
+                kind = ModelKind.TEXT,
+                description = item.optString("description"),
+                modelFile = item.optString("modelFile"),
+                modelUrl = item.optString("modelUrl").takeIf { it.isNotBlank() },
+                modelBytes = item.optLong("modelBytes"),
+                license = item.optString("license", "Check model card"),
+                sourceUrl = item.optString("sourceUrl"),
+                localOnly = item.optBoolean("localOnly", false),
+                memoryWarning = item.optString("memoryWarning").takeIf { it.isNotBlank() },
+                contextSize = item.optInt("contextSize", 4096),
+            ).takeIf { it.id.isNotBlank() && it.modelFile.isNotBlank() }
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    fun rememberRemote(context: Context, spec: ModelSpec) {
+        val models = remote(context).associateBy { it.id }.toMutableMap()
+        models[spec.id] = spec
+        val array = JSONArray()
+        models.values.forEach { model ->
+            array.put(JSONObject()
+                .put("id", model.id)
+                .put("name", model.name)
+                .put("tier", model.tier)
+                .put("description", model.description)
+                .put("modelFile", model.modelFile)
+                .put("modelUrl", model.modelUrl)
+                .put("modelBytes", model.modelBytes)
+                .put("license", model.license)
+                .put("sourceUrl", model.sourceUrl)
+                .put("localOnly", model.localOnly)
+                .put("memoryWarning", model.memoryWarning)
+                .put("contextSize", model.contextSize))
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(REMOTE_MODELS, array.toString()).apply()
+    }
 
     fun imported(context: Context): List<ModelSpec> {
         val dir = File(context.filesDir, "models")

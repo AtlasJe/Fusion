@@ -1,6 +1,8 @@
 package com.atlas.fusion
 
 import android.os.Bundle
+import android.os.Build
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -29,18 +31,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Memory
-import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Divider
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -49,7 +54,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -65,9 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,6 +91,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(14, 20, 17)
         window.navigationBarColor = android.graphics.Color.rgb(14, 20, 17)
+        hideDeviceSystemUi()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Mint,
@@ -106,15 +109,38 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideDeviceSystemUi()
+    }
+
+    private fun hideDeviceSystemUi() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.let { controller ->
+                controller.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(android.view.WindowInsets.Type.systemBars())
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = (
+                View.SYSTEM_UI_FLAG_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                )
+        }
+    }
 }
 
 @Composable
 private fun FusionApp(viewModel: FusionViewModel) {
     val ui by viewModel.state.collectAsStateWithLifecycle()
+    val quickSwitchModels = ui.models.filter { it.id in ui.downloadedIds }
     var draft by rememberSaveable { mutableStateOf("") }
-    var imagePrompt by rememberSaveable { mutableStateOf("Describe this image and read any visible text.") }
     var showClearDialog by remember { mutableStateOf(false) }
-    val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) viewModel.attachImage(uri)
@@ -130,8 +156,6 @@ private fun FusionApp(viewModel: FusionViewModel) {
             NavigationBar(containerColor = Panel, windowInsets = WindowInsets.navigationBars) {
                 val tabs = listOf(
                     Triple(FusionTab.CHAT, "Chat", Icons.Outlined.ChatBubbleOutline),
-                    Triple(FusionTab.CODE, "Code", Icons.Outlined.Code),
-                    Triple(FusionTab.VISION, "Vision", Icons.Outlined.Visibility),
                     Triple(FusionTab.MODELS, "Models", Icons.Outlined.Memory),
                 )
                 tabs.forEach { (tab, label, icon) ->
@@ -155,32 +179,28 @@ private fun FusionApp(viewModel: FusionViewModel) {
             Header(
                 tab = ui.tab,
                 loadedModelName = ui.loadedModelName,
+                loadedModelId = ui.loadedModelId,
+                quickModels = quickSwitchModels,
+                modelBusy = ui.busy,
                 hasMessages = ui.messages.isNotEmpty(),
+                onLoadModel = viewModel::loadModel,
                 onClear = { showClearDialog = true },
             )
             when (ui.tab) {
-                FusionTab.CHAT, FusionTab.CODE -> ChatScreen(
+                FusionTab.CHAT -> ChatScreen(
                     ui = ui,
-                    isCode = ui.tab == FusionTab.CODE,
                     draft = draft,
                     onDraft = { draft = it },
                     onSend = {
                         viewModel.sendMessage(draft)
                         draft = ""
                     },
+                    onAttachImage = { imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    onRemoveImage = viewModel::removeImage,
+                    onNewChat = { viewModel.newChat(); draft = "" },
+                    onSelectChat = { id -> viewModel.selectChat(id); draft = "" },
                     onStop = viewModel::stopGeneration,
                     onToggleSearch = viewModel::toggleWebSearch,
-                    onModels = { viewModel.selectTab(FusionTab.MODELS) },
-                    onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
-                )
-                FusionTab.VISION -> VisionScreen(
-                    ui = ui,
-                    prompt = imagePrompt,
-                    onPrompt = { imagePrompt = it },
-                    onChooseImage = { imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    onRemoveImage = viewModel::removeImage,
-                    onAnalyze = { viewModel.sendMessage(imagePrompt) },
-                    onStop = viewModel::stopGeneration,
                     onModels = { viewModel.selectTab(FusionTab.MODELS) },
                     onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
                 )
@@ -190,6 +210,10 @@ private fun FusionApp(viewModel: FusionViewModel) {
                     onCancelDownload = viewModel::cancelDownload,
                     onLoad = viewModel::loadModel,
                     onImport = { modelPicker.launch(arrayOf("*/*")) },
+                    onSearchOnline = viewModel::searchOnlineModels,
+                    onModelSearchQuery = viewModel::updateModelSearchQuery,
+                    onInspectOnlineModel = viewModel::inspectOnlineModel,
+                    onAddOnlineModel = viewModel::addOnlineModel,
                     onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
                 )
             }
@@ -198,8 +222,8 @@ private fun FusionApp(viewModel: FusionViewModel) {
     if (showClearDialog) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
-            title = { Text("Clear chat history?") },
-            text = { Text("This removes Fusion's saved conversation from this device. Downloaded models will stay.") },
+            title = { Text("Clear this chat?") },
+            text = { Text("This removes the current conversation from this device. Other chats and downloaded models will stay.") },
             confirmButton = {
                 TextButton(onClick = { viewModel.clearChat(); showClearDialog = false }) { Text("Clear") }
             },
@@ -210,7 +234,16 @@ private fun FusionApp(viewModel: FusionViewModel) {
 }
 
 @Composable
-private fun Header(tab: FusionTab, loadedModelName: String?, hasMessages: Boolean, onClear: () -> Unit) {
+private fun Header(
+    tab: FusionTab,
+    loadedModelName: String?,
+    loadedModelId: String?,
+    quickModels: List<ModelSpec>,
+    modelBusy: Boolean,
+    hasMessages: Boolean,
+    onLoadModel: (ModelSpec) -> Unit,
+    onClear: () -> Unit,
+) {
     Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("FUSION", fontSize = 23.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp, color = TextMain)
@@ -226,8 +259,6 @@ private fun Header(tab: FusionTab, loadedModelName: String?, hasMessages: Boolea
         Text(
             text = when (tab) {
                 FusionTab.CHAT -> "Private, on-device chat"
-                FusionTab.CODE -> "A coding partner running on your device"
-                FusionTab.VISION -> "Understand images without uploading them"
                 FusionTab.MODELS -> "Choose, download, and manage local models"
             },
             color = TextMuted,
@@ -236,42 +267,126 @@ private fun Header(tab: FusionTab, loadedModelName: String?, hasMessages: Boolea
         if (!loadedModelName.isNullOrBlank()) {
             Text("Active model · $loadedModelName", color = Mint, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
         }
+        if (tab != FusionTab.MODELS && quickModels.isNotEmpty()) {
+            QuickModelPicker(loadedModelName, loadedModelId, quickModels, modelBusy, onLoadModel)
+        }
+    }
+}
+
+@Composable
+private fun QuickModelPicker(
+    loadedModelName: String?,
+    loadedModelId: String?,
+    models: List<ModelSpec>,
+    busy: Boolean,
+    onSelect: (ModelSpec) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { expanded = true }, enabled = !busy, modifier = Modifier.padding(top = 1.dp)) {
+            Text(
+                if (loadedModelName.isNullOrBlank()) "Load a downloaded model" else "Choose another downloaded model",
+                color = Mint,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            models.forEach { model ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(model.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                if (model.id == loadedModelId) "Currently loaded · ${model.kind.name.lowercase(Locale.US)}"
+                                else "${model.kind.name.lowercase(Locale.US)} · ${formatBytes(model.totalBytes)}",
+                                color = TextMuted,
+                                fontSize = 10.sp,
+                            )
+                        }
+                    },
+                    enabled = !busy && model.id != loadedModelId,
+                    onClick = { expanded = false; onSelect(model) },
+                )
+            }
+        }
     }
 }
 
 @Composable
 private fun ChatScreen(
     ui: FusionState,
-    isCode: Boolean,
     draft: String,
     onDraft: (String) -> Unit,
     onSend: () -> Unit,
+    onAttachImage: () -> Unit,
+    onRemoveImage: () -> Unit,
+    onNewChat: () -> Unit,
+    onSelectChat: (String) -> Unit,
     onStop: () -> Unit,
     onToggleSearch: (Boolean) -> Unit,
     onModels: () -> Unit,
     onOpenUrl: (String) -> Unit,
 ) {
+    var chatMenuOpen by remember { mutableStateOf(false) }
+    val activeChatTitle = ui.conversations.firstOrNull { it.id == ui.activeConversationId }?.title ?: "New chat"
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
-        ModelStatusCard(ui = ui, onModels = onModels)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                TextButton(onClick = { chatMenuOpen = true }, enabled = !ui.busy) {
+                    Text("Chats · $activeChatTitle", color = TextMain, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                DropdownMenu(expanded = chatMenuOpen, onDismissRequest = { chatMenuOpen = false }) {
+                    ui.conversations.forEach { conversation ->
+                        DropdownMenuItem(
+                            text = { Text(conversation.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            enabled = !ui.busy && conversation.id != ui.activeConversationId,
+                            onClick = { chatMenuOpen = false; onSelectChat(conversation.id) },
+                        )
+                    }
+                }
+            }
+            IconButton(onClick = onNewChat, enabled = !ui.busy) {
+                Icon(Icons.Outlined.Add, contentDescription = "New chat", tint = Mint)
+            }
+        }
+        ModelStatusCard(ui = ui, requiredKind = ModelKind.TEXT, onModels = onModels)
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Row(Modifier.padding(horizontal = 13.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Search the web", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    Text("Only the search query goes to DuckDuckGo; your local chat stays on-device.", color = TextMuted, fontSize = 10.sp, lineHeight = 13.sp)
+                    Text("The query goes to DuckDuckGo; Fusion reads result pages before showing them. Your chat history stays on-device.", color = TextMuted, fontSize = 10.sp, lineHeight = 13.sp)
                 }
-                Switch(checked = ui.webSearchEnabled, onCheckedChange = onToggleSearch)
+                IconButton(onClick = { onToggleSearch(!ui.webSearchEnabled) }) {
+                    Icon(
+                        Icons.Outlined.Language,
+                        contentDescription = if (ui.webSearchEnabled) "Web search on; tap to turn off" else "Web search off; tap to turn on",
+                        tint = if (ui.webSearchEnabled) Mint else TextMuted,
+                        modifier = Modifier.size(27.dp),
+                    )
+                }
             }
         }
-        if (isCode) {
-            Text("Code agent uses your selected local model with a coding-focused prompt.", color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp, top = 7.dp))
+        if (ui.imageBitmap != null) {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(top = 7.dp)) {
+                Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Image(bitmap = ui.imageBitmap.asImageBitmap(), contentDescription = "Attached image preview", modifier = Modifier.size(46.dp).clip(RoundedCornerShape(9.dp)))
+                    Text(ui.imageName ?: "Image attached", color = TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+                    TextButton(onClick = onRemoveImage, enabled = !ui.busy) { Text("Remove") }
+                }
+            }
         }
-        MessageList(ui = ui, onOpenUrl = onOpenUrl, modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp), codeStyle = isCode)
+        MessageList(ui = ui, onOpenUrl = onOpenUrl, modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp))
         Row(Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 10.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            IconButton(onClick = onAttachImage, enabled = !ui.busy, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Outlined.Image, contentDescription = "Attach an image", tint = if (ui.imageBitmap == null) TextMuted else Mint)
+            }
             OutlinedTextField(
                 value = draft,
                 onValueChange = onDraft,
                 modifier = Modifier.weight(1f),
-                placeholder = { Text(if (isCode) "Ask for code or debugging help…" else "Message Fusion…", color = TextMuted) },
+                placeholder = { Text("Message Fusion…", color = TextMuted) },
                 maxLines = 4,
                 shape = RoundedCornerShape(18.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -280,21 +395,21 @@ private fun ChatScreen(
             if (ui.busy) {
                 OutlinedButton(onClick = onStop, modifier = Modifier.height(52.dp)) { Text("Stop") }
             } else {
-                Button(onClick = onSend, enabled = draft.isNotBlank() && ui.loadedKind == ModelKind.TEXT, modifier = Modifier.height(52.dp), shape = RoundedCornerShape(16.dp)) { Text("Send") }
+                Button(onClick = onSend, enabled = ui.imageBytes != null || (draft.isNotBlank() && ui.loadedKind == ModelKind.TEXT), modifier = Modifier.height(52.dp), shape = RoundedCornerShape(16.dp)) { Text("Send") }
             }
         }
     }
 }
 
 @Composable
-private fun ModelStatusCard(ui: FusionState, onModels: () -> Unit) {
+private fun ModelStatusCard(ui: FusionState, requiredKind: ModelKind, onModels: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = PanelRaised), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(if (ui.loadedKind == ModelKind.TEXT) "LOCAL MODEL READY" else "LOCAL MODEL NEEDED", color = if (ui.loadedKind == ModelKind.TEXT) Mint else TextMuted, fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 1.sp)
+                Text(if (ui.loadedKind == requiredKind) "LOCAL MODEL READY" else "LOCAL MODEL NEEDED", color = if (ui.loadedKind == requiredKind) Mint else TextMuted, fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 1.sp)
                 Text(ui.status, color = TextMain, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             }
-            if (ui.loadedKind != ModelKind.TEXT) {
+            if (ui.loadedKind != requiredKind) {
                 FilledTonalButton(onClick = onModels, modifier = Modifier.padding(start = 8.dp)) { Text("Models") }
             }
         }
@@ -302,7 +417,7 @@ private fun ModelStatusCard(ui: FusionState, onModels: () -> Unit) {
 }
 
 @Composable
-private fun MessageList(ui: FusionState, onOpenUrl: (String) -> Unit, modifier: Modifier = Modifier, codeStyle: Boolean = false) {
+private fun MessageList(ui: FusionState, onOpenUrl: (String) -> Unit, modifier: Modifier = Modifier) {
     val listState = rememberLazyListState()
     LaunchedEffect(ui.messages.size, ui.messages.lastOrNull()?.text?.length) {
         if (ui.messages.isNotEmpty()) listState.animateScrollToItem(ui.messages.lastIndex)
@@ -311,23 +426,19 @@ private fun MessageList(ui: FusionState, onOpenUrl: (String) -> Unit, modifier: 
         if (ui.messages.isEmpty()) {
             item {
                 EmptyState(
-                    title = when (ui.tab) {
-                        FusionTab.CODE -> "Build something with your local coding agent"
-                        FusionTab.VISION -> "Pick an image and ask about it"
-                        else -> "Your local AI starts here"
-                    },
-                    body = "Download a model once. Chat and code run on your tablet; web search is optional and off until you turn it on.",
+                    title = "Your local AI starts here",
+                    body = "Your chats are saved separately on this device. Download a text model to chat, or attach an image to use a vision model. Web search is optional and off until you turn it on.",
                 )
             }
         }
         items(ui.messages, key = { it.id }) { message ->
-            MessageBubble(message = message, onOpenUrl = onOpenUrl, codeStyle = codeStyle)
+            MessageBubble(message = message, onOpenUrl = onOpenUrl)
         }
         if (ui.busy) {
             item {
                 Row(Modifier.fillMaxWidth().padding(start = 6.dp, top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = Mint)
-                    Text(if (ui.tab == FusionTab.VISION) " Analyzing locally…" else " Thinking on-device…", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
+                    Text(if (ui.imageBytes != null) " Analyzing the attached image locally…" else " Thinking on-device…", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
                 }
             }
         }
@@ -335,7 +446,7 @@ private fun MessageList(ui: FusionState, onOpenUrl: (String) -> Unit, modifier: 
 }
 
 @Composable
-private fun MessageBubble(message: ChatMessage, onOpenUrl: (String) -> Unit, codeStyle: Boolean) {
+private fun MessageBubble(message: ChatMessage, onOpenUrl: (String) -> Unit) {
     val isUser = message.role == "user"
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (isUser) Alignment.End else Alignment.Start) {
         Surface(
@@ -344,18 +455,18 @@ private fun MessageBubble(message: ChatMessage, onOpenUrl: (String) -> Unit, cod
             modifier = Modifier.fillMaxWidth(if (isUser) 0.88f else 0.96f),
         ) {
             Text(
-                text = message.text.ifBlank { "…" },
+                text = formatChatMessage(message),
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
                 color = TextMain,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
-                fontFamily = if (codeStyle && !isUser) FontFamily.Monospace else FontFamily.Default,
             )
         }
-        if (!isUser && message.sources.isNotEmpty()) {
+        val consultedPages = message.sources.filter { it.consulted }
+        if (!isUser && consultedPages.isNotEmpty()) {
             Column(Modifier.fillMaxWidth(0.96f).padding(top = 5.dp, start = 4.dp)) {
-                Text("SOURCES", fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = Mint)
-                message.sources.forEachIndexed { index, source ->
+                Text("CONSULTED PAGES", fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = Mint)
+                consultedPages.forEachIndexed { index, source ->
                     TextButton(onClick = { onOpenUrl(source.url) }, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.fillMaxWidth()) {
                             Text("[${index + 1}] ${source.title}", color = Mint, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -369,56 +480,16 @@ private fun MessageBubble(message: ChatMessage, onOpenUrl: (String) -> Unit, cod
 }
 
 @Composable
-private fun VisionScreen(
-    ui: FusionState,
-    prompt: String,
-    onPrompt: (String) -> Unit,
-    onChooseImage: () -> Unit,
-    onRemoveImage: () -> Unit,
-    onAnalyze: () -> Unit,
-    onStop: () -> Unit,
-    onModels: () -> Unit,
-    onOpenUrl: (String) -> Unit,
-) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
-        ModelStatusCard(ui = ui, onModels = onModels)
-        if (ui.imageBitmap != null) {
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Column(Modifier.padding(10.dp)) {
-                    Image(bitmap = ui.imageBitmap.asImageBitmap(), contentDescription = "Selected image", modifier = Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(12.dp)))
-                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(ui.imageName ?: "Image attached", color = TextMuted, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        TextButton(onClick = onRemoveImage) { Text("Remove") }
-                    }
-                }
-            }
-        } else {
-            EmptyState("Your image stays on this device", "Choose a photo or screenshot. Fusion compresses it for local analysis and does not upload it.", Modifier.padding(top = 8.dp))
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onChooseImage, modifier = Modifier.weight(1f)) { Text(if (ui.imageBitmap == null) "Choose image" else "Change image") }
-            if (ui.busy) OutlinedButton(onClick = onStop) { Text("Stop") }
-        }
-        OutlinedTextField(
-            value = prompt,
-            onValueChange = onPrompt,
-            modifier = Modifier.fillMaxWidth().padding(top = 7.dp),
-            label = { Text("What should the vision agent do?") },
-            maxLines = 3,
-            shape = RoundedCornerShape(16.dp),
-        )
-        Button(onClick = onAnalyze, enabled = ui.imageBytes != null && !ui.busy, modifier = Modifier.fillMaxWidth().padding(top = 7.dp)) { Text("Analyze on-device") }
-        MessageList(ui = ui, onOpenUrl = onOpenUrl, modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 7.dp))
-    }
-}
-
-@Composable
 private fun ModelsScreen(
     ui: FusionState,
     onDownload: (ModelSpec) -> Unit,
     onCancelDownload: () -> Unit,
     onLoad: (ModelSpec) -> Unit,
     onImport: () -> Unit,
+    onSearchOnline: () -> Unit,
+    onModelSearchQuery: (String) -> Unit,
+    onInspectOnlineModel: (HubModel) -> Unit,
+    onAddOnlineModel: (HubModel, HubModelFile) -> Unit,
     onOpenUrl: (String) -> Unit,
 ) {
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -430,6 +501,41 @@ private fun ModelsScreen(
                     Text("Recommended for an 8 GB tablet: start with Qwen3 1.7B or 4B. The 8B model is heavy and may run out of memory.", color = Mint, fontSize = 11.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 7.dp))
                 }
             }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(13.dp)) {
+                    Text("Search Hugging Face models", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("Find public GGUF text models beyond the starter list. Only your search words go to Hugging Face; chat history is not sent.", color = TextMuted, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 4.dp))
+                    OutlinedTextField(
+                        value = ui.modelSearchQuery,
+                        onValueChange = onModelSearchQuery,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        placeholder = { Text("Try: Llama, Qwen, Mistral…") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { onSearchOnline() }),
+                    )
+                    Button(onClick = onSearchOnline, enabled = ui.modelSearchQuery.isNotBlank() && !ui.modelSearchBusy, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                        Text(if (ui.modelSearchBusy) "Searching…" else "Search public models")
+                    }
+                    Text("Review each model card and license before downloading. Large GGUF files may not fit in tablet memory.", color = Color(0xFFFFCF86), fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 5.dp))
+                }
+            }
+        }
+        if (ui.modelSearchResults.isNotEmpty()) {
+            item { Text("ONLINE RESULTS · ${ui.modelSearchResults.size}", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(start = 4.dp, top = 3.dp)) }
+        }
+        items(ui.modelSearchResults, key = { "hub:${it.id}" }) { model ->
+            HubModelResultCard(
+                model = model,
+                expanded = ui.inspectingModelId == model.id,
+                files = if (ui.inspectingModelId == model.id) ui.modelFiles else emptyList(),
+                loadingFiles = ui.modelFilesBusy && ui.inspectingModelId == model.id,
+                onInspect = { onInspectOnlineModel(model) },
+                onAdd = { file -> onAddOnlineModel(model, file) },
+                onOpenUrl = onOpenUrl,
+            )
         }
         items(ui.models, key = { it.id }) { model ->
             val ready = model.id in ui.downloadedIds
@@ -469,6 +575,45 @@ private fun ModelsScreen(
             }
         }
         item { Spacer(Modifier.height(12.dp)) }
+    }
+}
+
+@Composable
+private fun HubModelResultCard(
+    model: HubModel,
+    expanded: Boolean,
+    files: List<HubModelFile>,
+    loadingFiles: Boolean,
+    onInspect: () -> Unit,
+    onAdd: (HubModelFile) -> Unit,
+    onOpenUrl: (String) -> Unit,
+) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(13.dp)) {
+            Text(model.id, color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text("${model.downloads} downloads · ${model.likes} likes · ${model.license}", color = TextMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 5.dp)) {
+                Button(onClick = onInspect, enabled = !loadingFiles) { Text(if (expanded) "Refresh files" else "Choose GGUF file") }
+                TextButton(onClick = { onOpenUrl("https://huggingface.co/${model.id}") }) { Text("Model card") }
+            }
+            if (expanded && loadingFiles) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), color = Mint)
+                Text("Loading file sizes…", color = TextMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
+            } else if (expanded && files.isEmpty()) {
+                Text("No compatible text GGUF files found.", color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+            } else if (expanded) {
+                files.take(32).forEach { file ->
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(end = 6.dp)) {
+                            Text(file.path.substringAfterLast('/'), color = TextMain, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(if (file.sizeBytes > 0) formatBytes(file.sizeBytes) else "Size unknown", color = TextMuted, fontSize = 9.sp)
+                        }
+                        OutlinedButton(onClick = { onAdd(file) }) { Text("Add") }
+                    }
+                }
+                if (files.size > 32) Text("Showing the first 32 GGUF files; refine the model search to see other repositories.", color = TextMuted, fontSize = 9.sp, modifier = Modifier.padding(top = 5.dp))
+            }
+        }
     }
 }
 
