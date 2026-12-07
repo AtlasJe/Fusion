@@ -8,5 +8,9 @@ build/
 **/build/
 *.apk
 *.aab
+*.jks
+*.keystore
+*.p12
+*signing*credentials*.txt
 *.gguf
 *.part
